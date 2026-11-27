@@ -50,6 +50,7 @@ pub(crate) mod tag {
     pub(crate) const SET: u8 = 0x0f;
     pub(crate) const GEOMETRY: u8 = 0x10;
     pub(crate) const REGEX: u8 = 0x11;
+    pub(crate) const FOLD_STATE: u8 = 0x12;
 }
 
 /// Which shape a geometry is.

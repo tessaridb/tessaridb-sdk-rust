@@ -152,5 +152,6 @@ pub(crate) fn name_of(value: &Value) -> &'static str {
         Value::Set(_) => "a set",
         Value::Geometry(_) => "a geometry",
         Value::Regex(_) => "a pattern",
+        Value::FoldState { .. } => "a fold's state",
     }
 }

@@ -123,10 +123,9 @@ fn rendered(build: &Json) -> Option<(String, Vec<(String, Value)>)> {
             Some(statements.list(after, limit))
         }
         "reveal" => {
-            let named: Vec<&str> = fields["fields"]
-                .as_array()
-                .map(|names| names.iter().map(|name| name.as_str().unwrap()).collect())
-                .unwrap_or_default();
+            let named: Vec<&str> = fields["fields"].as_array().map_or_else(Vec::new, |names| {
+                names.iter().map(|name| name.as_str().unwrap()).collect()
+            });
             statements.reveal(id(), &named).ok()
         }
         "write" => {

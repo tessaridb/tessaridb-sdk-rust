@@ -164,6 +164,10 @@ pub fn value_of(json: &Json) -> Value {
         ),
         "geometry" => Value::Geometry(geometry_of(held)),
         "regex" => Value::Regex(held.as_str().expect("a pattern").to_owned()),
+        "fold_state" => Value::FoldState {
+            fold: held["fold"].as_str().expect("a fold's name").to_owned(),
+            state: Box::new(value_of(&held["state"])),
+        },
         other => panic!("the corpus names a value kind this client has no type for: {other}"),
     }
 }
