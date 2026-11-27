@@ -156,6 +156,11 @@ fn put_value(out: &mut Vec<u8>, value: &Value) {
             // patterns the node would have accepted.
             put_lenbytes(out, pattern.as_bytes());
         }
+        Value::FoldState { fold, state } => {
+            out.push(tag::FOLD_STATE);
+            put_lenbytes(out, fold.as_bytes());
+            put_value(out, state);
+        }
     }
 }
 

@@ -188,6 +188,11 @@ impl<'a> Reader<'a> {
             }
             tag::GEOMETRY => Ok(Value::Geometry(self.take_geometry(deeper)?)),
             tag::REGEX => Ok(Value::Regex(self.take_text()?)),
+            tag::FOLD_STATE => {
+                let fold = self.take_text()?;
+                let state = Box::new(self.take_value(deeper)?);
+                Ok(Value::FoldState { fold, state })
+            }
             unknown => Err(EncodingFault::UnknownTag { tag: unknown }),
         }
     }

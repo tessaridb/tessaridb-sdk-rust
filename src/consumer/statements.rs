@@ -164,14 +164,11 @@ mod tests {
     }
 
     fn rendered(kind: &str, fields: &Json, statements: &Statements) -> (String, Json) {
-        let positions: Vec<u64> = fields["positions"]
-            .as_array()
-            .map(|all| {
-                all.iter()
-                    .map(|each| each.as_u64().expect("a position"))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let positions: Vec<u64> = fields["positions"].as_array().map_or_else(Vec::new, |all| {
+            all.iter()
+                .map(|each| each.as_u64().expect("a position"))
+                .collect()
+        });
         let (script, parameters) = match kind {
             "read" => (
                 statements.read(fields["limit"].as_u64().expect("a limit")),

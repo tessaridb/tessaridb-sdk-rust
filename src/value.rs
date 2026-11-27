@@ -88,6 +88,17 @@ pub enum Value {
     /// the node accepts. The node compiles it, and says so in its own words when
     /// it cannot.
     Regex(String),
+    /// A fold's state — the accumulator a grouping read can store and merge.
+    ///
+    /// The fold's name travels with the state so a merge offered another
+    /// fold's state can refuse rather than mis-add: the name is part of the
+    /// value, not metadata about it.
+    FoldState {
+        /// The fold that reached this state, by name.
+        fold: String,
+        /// What the accumulator holds.
+        state: Box<Value>,
+    },
 }
 
 /// A number, in one of the three shapes the store keeps.
