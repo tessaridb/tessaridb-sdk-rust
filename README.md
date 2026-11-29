@@ -79,6 +79,12 @@ A class this build does not know reads as `unknown`, which is not retriable.
 - ✅ **Runs:** the HTTP half — health, readiness, metrics, sessions, credentials,
   backup, writing, sizing, reading and deleting a file in a bucket, and
   appending a batch of events to a series in one transaction (node `0.14.0-beta`).
+- ✅ **Runs:** the app surface (ADR-0149) as wrappers — `Operations::app`
+  binds a database and carries the surface's own credentials (the signin
+  pair with transparent rotation, an API key, or a declared signup or
+  anonymous door) over records with a query builder, spaces with their
+  structure operations, buckets with signed URLs, graphs, series, declared
+  operations, and the database's self-description.
 - 🚧 **Next:** the bucket listing, the one `/files` route this client does not
   offer yet.
 - ⚠️ **Unstable:** the public API changes without notice while the server it
