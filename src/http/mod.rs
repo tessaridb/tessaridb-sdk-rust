@@ -40,6 +40,7 @@
 //! As on the wire protocol. A node belongs on a network you protect or behind
 //! something that terminates TLS.
 
+pub mod app;
 mod basic;
 mod condition;
 mod object;
@@ -659,6 +660,15 @@ impl Operations {
         Bucket::new(self.clone(), namespace, database, name)
     }
 
+    /// The app surface (ADR-0149), bound to one database: sign-in with a
+    /// password, an API key, or a declared door, and the whole `/v1` route
+    /// family — records with the query builder, spaces with their structure
+    /// operations, buckets with signed URLs, graphs, series, operations and
+    /// the database's self-description — as methods.
+    pub fn app(&self, namespace: impl Into<String>, database: impl Into<String>) -> app::App {
+        app::App::new(self.clone(), namespace, database)
+    }
+
     /// The series of this name, in this database, in this namespace, for
     /// appending batches of events to (protocol §5.9).
     ///
@@ -764,6 +774,48 @@ impl Operations {
         }
     }
 
+    /// One request presenting the app surface's own credentials — a bearer
+    /// from `/v1/auth/signin` and, beside it, an `apikey` (ADR-0149 §4) —
+    /// with the same retry policy as [`send`](Self::send).
+    pub(crate) async fn send_app(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&[u8]>,
+        authorization: Option<&str>,
+        apikey: Option<&str>,
+    ) -> Result<Reply> {
+        let header = authorization.map_or_else(String::new, |bearer| {
+            format!("Authorization: Bearer {bearer}\r\n")
+        });
+        let mut made = 1_u8;
+        loop {
+            let outcome = self.exchange_app(method, path, body, &header, apikey).await;
+            match &outcome {
+                Err(failure) if retryable(failure) && made < self.attempts => {
+                    made = made.saturating_add(1);
+                    tokio::time::sleep(PAUSE_BETWEEN_ATTEMPTS).await;
+                }
+                _ => return outcome,
+            }
+        }
+    }
+
+    /// The app-credential twin of [`exchange`](Self::exchange).
+    async fn exchange_app(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&[u8]>,
+        authorization: &str,
+        apikey: Option<&str>,
+    ) -> Result<Reply> {
+        let mut reader = self
+            .open_with(method, path, body, authorization, apikey)
+            .await?;
+        reply::read(&mut reader, method != "HEAD").await
+    }
+
     /// One connection, one request, one response — the attempt itself.
     ///
     /// Split from [`send`](Self::send) so that the retry decision is made in one
@@ -818,6 +870,35 @@ impl Operations {
         body: Option<&[u8]>,
         presenting: Presenting,
     ) -> Result<BufReader<Box<dyn Duplex>>> {
+        // Absent rather than empty when there is no credential. An
+        // `Authorization:` with nothing after it is a header the node must then
+        // decide what to make of, and the answer it gives to that is not one
+        // this client has measured.
+        let authorization = match (presenting, &self.session, &self.credential) {
+            // The token first, because it is the reason it was asked for: the
+            // node verifies a password with Argon2id at the OWASP floor on every
+            // request that carries one, and looks a token up in a map.
+            (Presenting::Whatever, Some(bearer), _) => {
+                format!("Authorization: {bearer}\r\n")
+            }
+            (_, _, Some(held)) => format!("Authorization: {}\r\n", held.header),
+            (_, _, None) => String::new(),
+        };
+        self.open_with(method, path, body, &authorization, None)
+            .await
+    }
+
+    /// The same, presenting exactly the headers given — the app surface's own
+    /// credentials (ADR-0149), which are neither this handle's password nor
+    /// its `/session` token.
+    async fn open_with(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&[u8]>,
+        authorization: &str,
+        apikey: Option<&str>,
+    ) -> Result<BufReader<Box<dyn Duplex>>> {
         let socket = TcpStream::connect(&self.address).await?;
         socket.set_nodelay(true)?;
         #[cfg(feature = "tls")]
@@ -836,23 +917,13 @@ impl Operations {
             Some(bytes) => format!("Content-Length: {}\r\n", bytes.len()),
             None => String::new(),
         };
-        // Absent rather than empty when there is no credential. An
-        // `Authorization:` with nothing after it is a header the node must then
-        // decide what to make of, and the answer it gives to that is not one
-        // this client has measured.
-        let authorization = match (presenting, &self.session, &self.credential) {
-            // The token first, because it is the reason it was asked for: the
-            // node verifies a password with Argon2id at the OWASP floor on every
-            // request that carries one, and looks a token up in a map.
-            (Presenting::Whatever, Some(bearer), _) => {
-                format!("Authorization: {bearer}\r\n")
-            }
-            (_, _, Some(held)) => format!("Authorization: {}\r\n", held.header),
-            (_, _, None) => String::new(),
+        let apikey = match apikey {
+            Some(key) => format!("apikey: {key}\r\n"),
+            None => String::new(),
         };
         let request = format!(
             "{method} {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\
-             {authorization}{length}\r\n",
+             {authorization}{apikey}{length}\r\n",
             self.address
         );
         stream.write_all(request.as_bytes()).await?;
